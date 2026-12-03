@@ -1,5 +1,11 @@
 import { assertExists, getOwnProperty, objectMapValues, uniqueId } from '@tldraw/utils'
-import { ReadonlyStyles, Styles, cssRules } from './cssRules'
+import {
+	CanSkipRuleOptions,
+	ReadonlyStyles,
+	Styles,
+	cssRules,
+	isInheritedProperty,
+} from './cssRules'
 import {
 	elementStyle,
 	getComputedStyle,
@@ -60,7 +66,7 @@ export class StyleEmbedder {
 			while (el) {
 				const currentStyles = this.styles.get(el)?.self
 				for (const style in currentStyles) {
-					if (!parentStyles[style]) {
+					if (parentStyles[style] === undefined) {
 						parentStyles[style] = currentStyles[style]
 					}
 				}
@@ -238,13 +244,30 @@ function styleFromPseudoElement(element: Element, pseudo: string) {
 	return styleFromComputedStyle(style, { defaultStyles: NO_STYLES, parentStyles: NO_STYLES })
 }
 
+function shouldSkipCssProperty(property: string, value: string, ruleOptions: CanSkipRuleOptions) {
+	const { defaultStyles, parentStyles } = ruleOptions
+	// Inherited defaults cannot be omitted if an ancestor sets a different value,
+	// because omitting the property in a standalone SVG would inherit the ancestor's value.
+	if (
+		defaultStyles[property] === value &&
+		(!isInheritedProperty(property) || (parentStyles[property] ?? value) === value)
+	) {
+		return true
+	}
+
+	const rule = getOwnProperty(cssRules, property)
+	if (rule && rule(value, property, ruleOptions)) return true
+
+	return false
+}
+
 function styleFromComputedStyleMap(
 	style: StylePropertyMapReadOnly,
 	{ defaultStyles, parentStyles }: ReadStyleOpts
 ) {
 	const styles: Record<string, string> = {}
 	const currentColor = style.get('color')?.toString() || ''
-	const ruleOptions = {
+	const ruleOptions: CanSkipRuleOptions = {
 		currentColor,
 		parentStyles,
 		defaultStyles,
@@ -254,11 +277,7 @@ function styleFromComputedStyleMap(
 		if (!shouldIncludeCssProperty(property)) continue
 
 		const value = style.get(property)!.toString()
-
-		if (defaultStyles[property] === value) continue
-
-		const rule = getOwnProperty(cssRules, property)
-		if (rule && rule(value, property, ruleOptions)) continue
+		if (shouldSkipCssProperty(property, value, ruleOptions)) continue
 
 		styles[property] = value
 	}
@@ -272,7 +291,7 @@ function styleFromComputedStyle(
 ) {
 	const styles: Record<string, string> = {}
 	const currentColor = style.color
-	const ruleOptions = {
+	const ruleOptions: CanSkipRuleOptions = {
 		currentColor,
 		parentStyles,
 		defaultStyles,
@@ -283,11 +302,7 @@ function styleFromComputedStyle(
 		if (!shouldIncludeCssProperty(property)) continue
 
 		const value = style.getPropertyValue(property)
-
-		if (defaultStyles[property] === value) continue
-
-		const rule = getOwnProperty(cssRules, property)
-		if (rule && rule(value, property, ruleOptions)) continue
+		if (shouldSkipCssProperty(property, value, ruleOptions)) continue
 
 		styles[property] = value
 	}

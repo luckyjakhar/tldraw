@@ -1,16 +1,16 @@
+import { getOwnProperty } from '@tldraw/utils'
+
 export type Styles = { [K in string]?: string }
 export type ReadonlyStyles = { readonly [K in string]?: string }
 
-type CanSkipRule = (
-	value: string,
-	property: string,
-	options: {
-		getStyle(property: string): string
-		parentStyles: ReadonlyStyles
-		defaultStyles: ReadonlyStyles
-		currentColor: string
-	}
-) => boolean
+export interface CanSkipRuleOptions {
+	getStyle(property: string): string
+	parentStyles: ReadonlyStyles
+	defaultStyles: ReadonlyStyles
+	currentColor: string
+}
+
+type CanSkipRule = (value: string, property: string, options: CanSkipRuleOptions) => boolean
 
 const isCoveredByCurrentColor: CanSkipRule = (value, property, { currentColor }) => {
 	return value === 'currentColor' || value === currentColor
@@ -124,3 +124,75 @@ export const cssRules = {
 	'border-block-start-width': isExcludedBorder('block-start'),
 	'border-inline-end-width': isExcludedBorder('inline-end'),
 } satisfies Record<string, CanSkipRule>
+
+// Inherited CSS properties not mapped to `isInherited` in `cssRules` (e.g. `color`, which has UA
+// overrides like `mark`, or properties handled by other rules / longhands). When a child resets
+// any inherited property to its tag default while an ancestor has a different value, we must still
+// emit it so the standalone SVG doesn't inherit the ancestor's value.
+const otherInheritedProperties = new Set([
+	'accent-color',
+	'caret-color',
+	'clip-rule',
+	'color',
+	'color-interpolation',
+	'color-interpolation-filters',
+	'color-scheme',
+	'fill',
+	'fill-opacity',
+	'fill-rule',
+	'font-feature-settings',
+	'font-kerning',
+	'font-optical-sizing',
+	'font-palette',
+	'font-synthesis',
+	'font-synthesis-position',
+	'font-synthesis-small-caps',
+	'font-synthesis-style',
+	'font-synthesis-weight',
+	'font-variant-alternates',
+	'font-variant-caps',
+	'font-variant-east-asian',
+	'font-variant-emoji',
+	'font-variant-ligatures',
+	'font-variant-numeric',
+	'font-variant-position',
+	'font-variation-settings',
+	'hyphenate-character',
+	'hyphenate-limit-chars',
+	'hyphens',
+	'image-orientation',
+	'image-rendering',
+	'line-break',
+	'marker',
+	'marker-end',
+	'marker-mid',
+	'marker-start',
+	'paint-order',
+	'ruby-align',
+	'ruby-position',
+	'shape-rendering',
+	'stroke',
+	'stroke-dasharray',
+	'stroke-dashoffset',
+	'stroke-miterlimit',
+	'stroke-opacity',
+	'stroke-width',
+	'text-emphasis',
+	'text-emphasis-color',
+	'text-emphasis-position',
+	'text-emphasis-style',
+	'text-orientation',
+	'text-rendering',
+	'text-size-adjust',
+	'text-underline-position',
+	'text-wrap',
+	'text-wrap-mode',
+	'text-wrap-style',
+	'writing-mode',
+])
+
+export function isInheritedProperty(property: string): boolean {
+	return (
+		getOwnProperty(cssRules, property) === isInherited || otherInheritedProperties.has(property)
+	)
+}
